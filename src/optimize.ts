@@ -1,29 +1,27 @@
 import type { Pt, Run, View } from './types.ts';
 import { dist } from './util.ts';
 
-/** One stop on the route: `run index * 2`, plus 1 when that run is walked backwards. */
-type Step = number;
-
-const runOf = (t: Step): number => t >> 1;
-const flip = (t: Step): Step => t ^ 1;
+/* A step is one stop on the route: `run index * 2`, plus 1 when that run is walked backwards. */
+const runOf = (t: number): number => t >> 1;
+const flip = (t: number): number => t ^ 1;
 
 /** Unlit cable lengths for one photo's runs. */
 interface Legs {
   count: number;
   /** Where the route starts when no controller is marked: the first run's first point. */
   start: Pt;
-  entry: (t: Step) => Pt;
-  exit: (t: Step) => Pt;
+  entry: (t: number) => Pt;
+  exit: (t: number) => Pt;
   /** From the controller to the first run; free when no controller is marked. */
-  lead: (t: Step) => number;
+  lead: (t: number) => number;
   /** From the end of one run to the beginning of the next. */
-  hop: (a: Step, b: Step) => number;
+  hop: (a: number, b: number) => number;
 }
 
 function legsOf(runs: Run[], from: Pt | null): Legs {
   const ends = runs.flatMap((r) => [r.pts[0], r.pts.at(-1) as Pt]);
-  const entry = (t: Step): Pt => ends[t],
-    exit = (t: Step): Pt => ends[flip(t)];
+  const entry = (t: number): Pt => ends[t],
+    exit = (t: number): Pt => ends[flip(t)];
   return {
     count: runs.length,
     start: from || ends[0],
@@ -35,7 +33,7 @@ function legsOf(runs: Run[], from: Pt | null): Legs {
 }
 
 /** The shortest route, by dynamic programming over (runs already lit, last step). */
-function exactRoute({ count, lead, hop }: Legs): Step[] {
+function exactRoute({ count, lead, hop }: Legs): number[] {
   const width = count * 2,
     all = (1 << count) - 1,
     INF = 1e18;
@@ -43,7 +41,7 @@ function exactRoute({ count, lead, hop }: Legs): Step[] {
     from = new Int32Array((all + 1) * width).fill(-1);
   for (let t = 0; t < width; t++) cost[(1 << runOf(t)) * width + t] = lead(t);
 
-  const extend = (lit: number, last: Step): void => {
+  const extend = (lit: number, last: number): void => {
     const at = lit * width + last;
     for (let t = 0; t < width; t++) {
       const bit = 1 << runOf(t);
@@ -66,15 +64,15 @@ function exactRoute({ count, lead, hop }: Legs): Step[] {
       best = cost[i];
       id = i;
     }
-  const route: Step[] = [];
+  const route: number[] = [];
   for (; id >= 0; id = from[id]) route.unshift(id % width);
   return route;
 }
 
 /** Always walk to the nearest unlit run end next. */
-function greedyRoute({ count, start, entry, exit }: Legs): Step[] {
+function greedyRoute({ count, start, entry, exit }: Legs): number[] {
   const left = new Set(Array.from({ length: count * 2 }, (_, t) => t)),
-    route: Step[] = [];
+    route: number[] = [];
   let at = start;
   while (route.length < count) {
     let pick = -1,
@@ -95,7 +93,7 @@ function greedyRoute({ count, start, entry, exit }: Legs): Step[] {
 }
 
 /** Every route one change away: a stretch reversed, one run flipped, or one run moved. */
-function* neighbours(route: Step[]): Generator<Step[]> {
+function* neighbours(route: number[]): Generator<number[]> {
   const n = route.length;
   for (let a = 0; a < n - 1; a++)
     for (let b = a + 1; b < n; b++)
@@ -118,11 +116,11 @@ function* neighbours(route: Step[]): Generator<Step[]> {
 }
 
 /** Take the first change that shortens the route, and repeat until none does or the time is up. */
-function improveRoute(route: Step[], { lead, hop }: Legs): Step[] {
+function improveRoute(route: number[], { lead, hop }: Legs): number[] {
   const deadline = performance.now() + 400;
-  const cost = (q: Step[]): number =>
+  const cost = (q: number[]): number =>
     q.reduce((sum, t, k) => sum + (k ? hop(q[k - 1], t) : lead(t)), 0);
-  const shorter = (q: Step[]): Step[] | null => {
+  const shorter = (q: number[]): number[] | null => {
     const base = cost(q);
     for (const next of neighbours(q)) {
       if (performance.now() >= deadline) return null;
