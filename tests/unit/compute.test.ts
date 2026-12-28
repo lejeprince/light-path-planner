@@ -188,6 +188,118 @@ describe('compute (hand-calculated expectations)', () => {
   });
 });
 
+/* The helper view is 10 px = 1 ft, so [100, 0] to [200, 0] is a 10 ft run (40 LEDs) starting 10 ft from the origin. */
+describe('compute: jumps, outputs and power feeds (hand-calculated)', () => {
+  const span = (name: string, x: number, y = 0, extra: Parameters<typeof run>[2] = {}) =>
+    run(
+      name,
+      [
+        [x, y],
+        [x + 100, y],
+      ],
+      extra,
+    );
+  const far = { ...base, jumpMax: 5, ledsPerPin: 2048 };
+
+  it('LPP-T-CMP-013 a long jump inside an output adds one unlit LED when that is allowed', () => {
+    const c = only(project([view('v', [span('a', 0), span('b', 200)])], { ...far, nullPx: true }));
+    expect(c.segs.map((g) => [g.start, g.stop])).toEqual([
+      [0, 40],
+      [41, 81],
+    ]);
+    expect([c.jump, c.nulls, c.flagged, c.leds, c.outs[0]?.len]).toEqual([10, 1, 1, 80, 81]);
+  });
+
+  it('LPP-T-CMP-014 a long jump inside an output is only flagged when unlit LEDs are not allowed', () => {
+    const c = only(project([view('v', [span('a', 0), span('b', 200)])], far));
+    expect(c.segs[1]?.start).toBe(40);
+    expect([c.nulls, c.flagged, c.outs[0]?.len]).toEqual([0, 1, 80]);
+  });
+
+  it('LPP-T-CMP-015 a long jump from the controller to the first run skips an LED, or is flagged', () => {
+    const v = () => view('v', [span('a', 100)], { start: [0, 0] });
+    const on = only(project([v()], { ...far, nullPx: true }));
+    expect([on.outs[0]?.skip, on.skips, on.flagged, on.segs[0]?.start]).toEqual([1, 1, 0, 0]);
+    const off = only(project([v()], far));
+    expect([off.outs[0]?.skip, off.skips, off.flagged]).toEqual([0, 0, 1]);
+  });
+
+  it('LPP-T-CMP-016 a second output is fed from the controller, not from the end of the last run', () => {
+    const v = view('v', [span('a', 0), span('b', 0, 30)], { start: [0, 0] });
+    const p = project([v], { ...far, ledsPerPin: 50 });
+    const c = only(p);
+    expect(c.outs[1]).toMatchObject({ dataFt: 3, dataKnown: true, why: '', skip: 0, first: false });
+    expect(c.jump).toBe(3);
+    expect(compute(p).views.v?.jumps[1]).toEqual({
+      a: [0, 0],
+      b: [0, 30],
+      ft: 3,
+      warn: false,
+      out: true,
+    });
+    const long = only(project([v], { ...far, ledsPerPin: 50, jumpMax: 2, nullPx: true }));
+    expect([long.outs[1]?.skip, long.skips]).toEqual([1, 1]);
+  });
+
+  it('LPP-T-CMP-017 an output says why its data line could not be measured', () => {
+    const s = { ...far, ledsPerPin: 50 };
+    const why = (...views: Parameters<typeof project>[0]) => only(project(views, s)).outs[1]?.why;
+    const typed = { ovr: 10 };
+    expect(why(view('v', [span('a', 0), span('b', 0, 30)]))).toBe('noctrl');
+    expect(
+      why(
+        view('v', [span('a', 0, 0, typed), span('b', 0, 30, typed)], { cal: null, start: [0, 0] }),
+      ),
+    ).toBe('noscale');
+    expect(why(view('v', [span('a', 0)], { start: [0, 0] }), view('w', [span('b', 0)]))).toBe(
+      'other',
+    );
+  });
+
+  it('LPP-T-CMP-018 the cable between two photos counts when entered and is reported when missing', () => {
+    const c = (linkFt: number | null) =>
+      only(project([view('v', [span('a', 0)]), view('w', [span('b', 0)], { linkFt })], far));
+    const known = c(7);
+    expect([known.jump, known.flagged, known.unknownLinks]).toEqual([7, 1, 0]);
+    const missing = c(null);
+    expect([missing.jump, missing.flagged, missing.unknownLinks]).toEqual([0, 0, 1]);
+  });
+
+  it('LPP-T-CMP-019 a jump in a photo without a scale is counted as unknown', () => {
+    const v = view('v', [span('a', 100, 0, { ovr: 10 })], { cal: null, start: [0, 0] });
+    const c = only(project([v], far));
+    expect([c.unknownJumps, c.jump, c.flagged, c.leds]).toEqual([1, 0, 0, 40]);
+  });
+
+  it('LPP-T-CMP-020 power is injected every 4 lit feet, carried on into the next run', () => {
+    const p = project([view('v', [span('a', 0), span('b', 0, 50)])], { ...far, inject: 4 });
+    expect(compute(p).views.v?.feeds.map((x) => x.p)).toEqual([
+      [0, 0],
+      [40, 0],
+      [80, 0],
+      [20, 50],
+      [60, 50],
+    ]);
+    expect(only(p).feeds).toBe(5);
+  });
+
+  it('LPP-T-CMP-021 a typed length over 10,000 ft is capped and counted', () => {
+    const c = only(project([view('v', [span('a', 0, 0, { ovr: 20000 })])], far));
+    expect([c.capped, c.lit, c.bigRuns]).toEqual([1, 10000, ['a']]);
+  });
+
+  it('LPP-T-CMP-022 string mode starts a new feed each time the chain is full', () => {
+    const p = project([view('v', [line('a', 50)])], { mode: 'string', strandFt: 10, maxChain: 2 });
+    const r = compute(p);
+    expect(r.views.v?.feeds.map((x) => x.p)).toEqual([
+      [0, 0],
+      [200, 0],
+      [400, 0],
+    ]);
+    expect(r.ctrls[0]?.feeds).toBe(3);
+  });
+});
+
 describe('segJson', () => {
   it('LPP-T-SEG-001 lists the runs and pads with empty segments up to the segment limit', () => {
     const p = project([view('v', [line('a', 10)])], { ...base, maxSeg: 4 });
