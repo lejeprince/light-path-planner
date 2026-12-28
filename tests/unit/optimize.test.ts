@@ -40,6 +40,16 @@ const brute = (runs: Run[], start: Pt | null): number => {
 
 const seg = (name: string, a: Pt, b: Pt) => run(name, [a, b]);
 
+/** 13 scattered runs, one more than the exact search handles. */
+const scattered = (seed: number): Run[] =>
+  Array.from({ length: 13 }, (_, i) =>
+    seg(
+      `r${i}`,
+      [(i * 37 * seed) % 91, (i * 53 + seed) % 97],
+      [(i * 11 + seed) % 89, (i * 71 * seed) % 83],
+    ),
+  );
+
 describe('optimize', () => {
   it('LPP-T-OPT-001 orders and flips runs along a line (hand-worked: total jumper 10)', () => {
     const v = view('v', [seg('B', [30, 0], [20, 0]), seg('A', [0, 0], [10, 0])], { start: [0, 0] });
@@ -101,14 +111,7 @@ describe('optimize', () => {
 
   it('LPP-T-OPT-006 above 12 runs no single flip or reversed stretch would shorten the route', () => {
     for (let seed = 1; seed <= 5; seed++) {
-      const runs = Array.from({ length: 13 }, (_, i) =>
-        seg(
-          `r${i}`,
-          [(i * 37 * seed) % 91, (i * 53 + seed) % 97],
-          [(i * 11 + seed) % 89, (i * 71 * seed) % 83],
-        ),
-      );
-      const v = view('v', runs, { start: [0, 0] });
+      const v = view('v', scattered(seed), { start: [0, 0] });
       optimize(v);
       const best = cost(v.runs, [0, 0]);
       for (let a = 0; a < 13; a++)
@@ -120,6 +123,22 @@ describe('optimize', () => {
           const other = [...v.runs.slice(0, a), ...turned, ...v.runs.slice(b + 1)];
           expect(cost(other, [0, 0])).toBeGreaterThanOrEqual(best - 1e-6);
         }
+    }
+  });
+
+  it('LPP-T-OPT-007 above 12 runs moving any one run elsewhere would not shorten the route', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const v = view('v', scattered(seed), { start: [0, 0] });
+      optimize(v);
+      const best = cost(v.runs, [0, 0]);
+      v.runs.forEach((moved, from) => {
+        const rest = v.runs.filter((_, i) => i !== from);
+        for (let to = 0; to <= rest.length; to++)
+          for (const rev of [false, true]) {
+            const other = [...rest.slice(0, to), { ...moved, rev }, ...rest.slice(to)];
+            expect(cost(other, [0, 0])).toBeGreaterThanOrEqual(best - 1e-6);
+          }
+      });
     }
   });
 });
