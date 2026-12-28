@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, boot, installHost, q, sleep, tapAt, key } from './boot.ts';
+import { all, boot, importPlan, installHost, key, q, sleep, tapAt } from './boot.ts';
 
 let host: ReturnType<typeof installHost>;
 
@@ -218,5 +218,41 @@ describe('LPP-T-APP-DEL removing a photo', () => {
     q('#vDel').click();
     await sleep(60);
     expect(q('#panel')).toBeTruthy();
+  });
+
+  test('LPP-T-APP-PNL-007 the run buttons flip a run and move it earlier or later in the wiring', async () => {
+    const run = (name: string, x: number) => ({
+      name,
+      pts: [
+        [x, 0],
+        [x + 100, 0],
+      ],
+    });
+    await importPlan({
+      name: 'Two runs',
+      views: [
+        {
+          name: 'Front',
+          cal: { a: [0, 0], b: [100, 0], ft: 10 },
+          runs: [run('a', 0), run('b', 100)],
+        },
+      ],
+    });
+    q('[data-tab="plan"]').click();
+    const press = (i: number, action: string): void => {
+      all('[data-run]')[i].querySelector<HTMLElement>(`[data-a="${action}"]`)?.click();
+    };
+    const names = () => all<HTMLInputElement>('[data-f="name"]').map((e) => e.value);
+    const panel = () => q('#panel').textContent;
+    expect(panel()).toContain('20 ft lit · 0 ft jumper');
+    press(0, 'flip');
+    expect(panel()).toContain('20 ft lit · 10 ft jumper');
+    press(0, 'down');
+    expect(names()).toEqual(['b', 'a']);
+    press(1, 'up');
+    expect(names()).toEqual(['a', 'b']);
+    press(0, 'up');
+    press(1, 'down');
+    expect(names()).toEqual(['a', 'b']);
   });
 });

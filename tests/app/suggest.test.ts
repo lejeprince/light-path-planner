@@ -80,4 +80,25 @@ describe('LPP-T-APP-SUG suggested runs', () => {
     await sleep(900);
     expect(q('#status').textContent).toContain('did not find edges');
   });
+
+  test('LPP-T-APP-SUG-005 a refused or rate-limited request says so, and a refusal hides the button', async () => {
+    const ask = async (error: unknown): Promise<string | null> => {
+      host.error = error;
+      q('[data-tab="plan"]').click();
+      q('#aiBtn').click();
+      await sleep(300);
+      return q('#status').textContent;
+    };
+    const asked = host.prompts.length;
+    expect(await ask({ code: 'rate_limited' })).toBe(
+      'Too many requests just now. Try again in a minute.',
+    );
+    expect(await ask({ code: 'other', message: 'no luck' })).toBe('Suggestion failed: no luck');
+    expect(await ask({ code: 'not_granted' })).toBe(
+      'Claude suggestions are turned off for this page',
+    );
+    // A coded refusal is final: the page must not ask again as plain text.
+    expect(host.prompts).toHaveLength(asked + 3);
+    expect(document.querySelector('#aiBtn')).toBeNull();
+  });
 });

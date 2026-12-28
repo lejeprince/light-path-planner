@@ -1,14 +1,26 @@
+import { expect } from 'vitest';
 import page from '../../index.html?raw';
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+// Test files run side by side on one origin: give each its own database, so none sees another's projects.
+const openDb = indexedDB.open.bind(indexedDB);
+const suffix = '-' + crypto.randomUUID();
+indexedDB.open = (name, version) => openDb(name + suffix, version);
 
 export interface FakeHost {
   saved: { filename: string; data: Blob }[];
   prompts: string[];
   reply: unknown;
+  /** When set, both kinds of Claude request fail with this. */
+  error?: unknown;
 }
 
-export function installHost(reply: unknown, jsonFails = false): FakeHost {
+export function installHost(
+  reply: unknown,
+  jsonFails = false,
+  extra: Record<string, unknown> = {},
+): FakeHost {
   const fake: FakeHost = { saved: [], prompts: [], reply };
   const sampler = Object.assign(
     (prompt: string): Promise<{ text: string }> => {
@@ -23,6 +35,8 @@ export function installHost(reply: unknown, jsonFails = false): FakeHost {
     {
       json: (prompt: string): Promise<unknown> => {
         fake.prompts.push(prompt);
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the host rejects with plain objects
+        if (fake.error) return Promise.reject(fake.error);
         return jsonFails ? Promise.reject(new Error('not json')) : Promise.resolve(fake.reply);
       },
       limits: () => Promise.resolve({ images: true }),
@@ -36,6 +50,7 @@ export function installHost(reply: unknown, jsonFails = false): FakeHost {
       },
     },
     sample: sampler,
+    ...extra,
   };
   window.claude = {
     use: (name: string) =>
@@ -90,4 +105,16 @@ export async function tapAt(x: number, y: number): Promise<void> {
   ptr('pointerdown', x, y);
   ptr('pointerup', x, y);
   await sleep(20);
+}
+
+/** Load a plan through the page's own import button. */
+export async function importPlan(plan: unknown): Promise<void> {
+  q('[data-tab="gear"]').click();
+  const input = q<HTMLInputElement>('#impIn');
+  const dt = new DataTransfer();
+  dt.items.add(new File([JSON.stringify(plan)], 'plan.json', { type: 'application/json' }));
+  input.files = dt.files;
+  q('#status').textContent = '';
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await expect.poll(() => q('#status').textContent).toBe('Project imported');
 }
