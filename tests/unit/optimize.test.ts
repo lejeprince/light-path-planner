@@ -98,4 +98,28 @@ describe('optimize', () => {
     expect(v.runs.map((r) => r.name).sort()).toEqual(runs.map((r) => r.name).sort());
     expect(cost(v.runs, [0, 0])).toBeLessThanOrEqual(before);
   });
+
+  it('LPP-T-OPT-006 above 12 runs no single flip or reversed stretch would shorten the route', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const runs = Array.from({ length: 13 }, (_, i) =>
+        seg(
+          `r${i}`,
+          [(i * 37 * seed) % 91, (i * 53 + seed) % 97],
+          [(i * 11 + seed) % 89, (i * 71 * seed) % 83],
+        ),
+      );
+      const v = view('v', runs, { start: [0, 0] });
+      optimize(v);
+      const best = cost(v.runs, [0, 0]);
+      for (let a = 0; a < 13; a++)
+        for (let b = a; b < 13; b++) {
+          const turned = v.runs
+            .slice(a, b + 1)
+            .reverse()
+            .map((r) => ({ ...r, rev: !r.rev }));
+          const other = [...v.runs.slice(0, a), ...turned, ...v.runs.slice(b + 1)];
+          expect(cost(other, [0, 0])).toBeGreaterThanOrEqual(best - 1e-6);
+        }
+    }
+  });
 });
