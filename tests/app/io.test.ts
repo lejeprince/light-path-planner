@@ -60,7 +60,7 @@ describe('LPP-T-APP-SAV persistence', () => {
 });
 
 describe('LPP-T-APP-SUG suggestions from a text reply', () => {
-  test('LPP-T-APP-SUG-001 a reply that is not JSON falls back to text and reports no edges', async () => {
+  test('LPP-T-APP-SUG-006 a reply that is not JSON falls back to text and reports no edges', async () => {
     q('[data-tab="plan"]').click();
     await sleep(30);
     document.querySelector<HTMLButtonElement>('#aiBtn')?.click();
