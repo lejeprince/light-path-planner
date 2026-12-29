@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, askForRuns, boot, installHost, key, q, said, sleep, until } from './boot.ts';
+import { all, askForRuns, boot, installHost, key, q, said, settle, sleep, until } from './boot.ts';
 
 let host: ReturnType<typeof installHost>;
 
@@ -73,6 +73,7 @@ describe('LPP-T-APP-PHO adding photos and managing projects', () => {
   test('LPP-T-APP-PHO-001 adding a photo to the sample starts a fresh real project with that photo', async () => {
     give('#fileIn', await pngFile('front.png'));
     await until(() => q('#sampleNote').hidden).toBe(true);
+    await settle();
     expect(all('#views button')).toHaveLength(1);
     expect(all('[data-run]')).toHaveLength(0);
   });
@@ -105,14 +106,16 @@ describe('LPP-T-APP-PHO adding photos and managing projects', () => {
   });
 
   test('LPP-T-APP-PHO-005 a new project can be created and switched back from the list', async () => {
+    const current = (): string => q<HTMLSelectElement>('#projSel').value;
+    const first = current();
     q('#newProj').click();
-    await until(() => q<HTMLSelectElement>('#projSel').options.length).toBeGreaterThanOrEqual(2);
-    const options = [...q<HTMLSelectElement>('#projSel').options];
-    const other = options.find((o) => o.value !== q<HTMLSelectElement>('#projSel').value);
+    await until(current).not.toBe(first);
+    expect([...q<HTMLSelectElement>('#projSel').options].map((o) => o.value)).toContain(first);
+    expect(all('#views button')).toHaveLength(0);
     const sel = q<HTMLSelectElement>('#projSel');
-    sel.value = other?.value ?? sel.value;
+    sel.value = first;
     sel.dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(500);
+    await until(() => all('#views button')).toHaveLength(3);
     expect(q('#panel')).toBeTruthy();
     key('Escape');
   });
@@ -125,6 +128,7 @@ describe('LPP-T-APP-PHO adding photos and managing projects', () => {
     await sleep(30);
     q('#delProj').click();
     await until(said).toBe('Project deleted');
+    await settle();
     expect((await readStore('projects')).length).toBeLessThan(before);
   });
 });

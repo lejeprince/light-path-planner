@@ -12,6 +12,9 @@ indexedDB.open = (name, version) => openDb(name + suffix, version);
 export const until = <T>(read: () => T): ReturnType<typeof expect.poll<T>> =>
   expect.poll(read, { timeout: 8000 });
 
+/** Time for a repeated or undone action to show. Too short only misses a bug; it never fails a good page. */
+export const settle = (): Promise<void> => sleep(500);
+
 /** The last message. Read here, not in #status, where a late autosave can write over it. */
 export const said = (): string | null => q('#live').textContent;
 

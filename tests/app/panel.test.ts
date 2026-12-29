@@ -7,6 +7,7 @@ import {
   installHost,
   key,
   q,
+  settle,
   sleep,
   tapAt,
   until,
@@ -108,6 +109,8 @@ describe('LPP-T-APP-PNL plan panel', () => {
     const before = all('[data-run]').length;
     await askForRuns();
     await until(() => all('[data-run]')).toHaveLength(before + 1);
+    await settle();
+    expect(all('[data-run]')).toHaveLength(before + 1);
     expect(host.prompts).toHaveLength(1);
   });
 

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, askForRuns, boot, installHost, said, until } from './boot.ts';
+import { all, askForRuns, boot, installHost, q, said, settle, until } from './boot.ts';
 
 const reply = {
   runs: [
@@ -40,7 +40,9 @@ describe('LPP-T-APP-SUG suggested runs', () => {
     const before = all('[data-run]').length;
     const namesBefore = fieldValues('name');
     await askForRuns();
-    await until(said).toContain('Added');
+    // The visible message, not only the one for screen readers.
+    await until(() => q('#status').textContent).toContain('Added 2 suggested runs');
+    await settle();
     expect(all('[data-run]')).toHaveLength(before + 2);
     const added = fieldValues('name').filter((n) => !namesBefore.includes(n));
     expect(added.sort()).toEqual(['Odd kind', 'Ridge']);
