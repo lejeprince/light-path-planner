@@ -1,0 +1,46 @@
+name: Start checks on bot-opened PRs
+# open-pr.yml creates the PR with GITHUB_TOKEN, so the pull_request runs for its first commit wait for approval.
+# This edits the PR body once as the relay App; the App's pull_request:edited event starts them without approval.
+on:
+  workflow_run:
+    workflows: ['Open PR for claude branches']
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  kick:
+    if: startsWith(github.event.workflow_run.head_branch, 'claude/')
+    runs-on: ubuntu-latest
+    environment: relay
+    timeout-minutes: 5
+    concurrency:
+      group: kick-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    steps:
+      - name: Create the App token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.RELAY_APP_ID }}
+          private-key: ${{ secrets.RELAY_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Mark the bot-opened PR so its checks start
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" == claude/* && "$BRANCH" != *..* && "$BRANCH" != *[[:space:][:cntrl:]]* ]] || { echo "unexpected branch name"; exit 1; }
+          owner=${REPO%%/*}
+          num=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$owner:$BRANCH" \
+                  --jq "[.[] | select(.head.repo.full_name == \"$REPO\" and .user.login == \"github-actions[bot]\")][0].number // empty")
+          [ -n "$num" ] || { echo "no bot-opened PR for $BRANCH"; exit 0; }
+          body=$(gh api "repos/$REPO/pulls/$num" --jq '.body // ""')
+          case "$body" in
+            *'<!-- checks-started -->') echo "checks already started for #$num"; exit 0 ;;
+            *) ;;
+          esac
+          gh api -X PATCH "repos/$REPO/pulls/$num" -f body="$body"$'\n\n<!-- checks-started -->' --jq .number
