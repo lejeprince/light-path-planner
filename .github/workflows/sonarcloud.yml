@@ -12,6 +12,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,3 +43,69 @@ jobs:
           args: >
             -Dsonar.organization=th3wheel
             -Dsonar.projectKey=th3Wheel_light-path-planner
+
+      - name: Record the issues Sonar found
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          KEY: th3Wheel_light-path-planner
+        run: |
+          set -euo pipefail
+          api=https://sonarcloud.io/api
+          seen=''
+          for _ in $(seq 1 18); do
+            seen=$(curl -fsS "$api/project_pull_requests/list?project=$KEY" \
+              | jq -r --arg pr "$PR" '[.pullRequests[] | select(.key == $pr)][0].commit.sha // ""')
+            [ "$seen" = "$SHA" ] && break
+            sleep 10
+          done
+          if [ "$seen" != "$SHA" ]; then
+            echo "Sonar has not processed $SHA yet, so no issue record was written."
+            exit 0
+          fi
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' > changed.txt
+          status=$(curl -fsS "$api/project_pull_requests/list?project=$KEY" \
+            | jq -r --arg pr "$PR" '[.pullRequests[] | select(.key == $pr)][0].status | "gate \(.qualityGateStatus), \(.bugs) bugs, \(.vulnerabilities) vulnerabilities, \(.codeSmells) code smells"')
+          curl -fsS "$api/issues/search?componentKeys=$KEY&pullRequest=$PR&resolved=false&ps=500" > issues.json
+          {
+            echo '<!-- sonar-issue-record -->'
+            echo "## Sonar issue record for \`${SHA:0:7}\`"
+            echo
+            echo "Quality gate and counts: $status. The gate checks ratings, coverage and duplication on new code; it does not fail on a number of issues. Every issue Sonar lists for this pull request is below so the reviewer can decide on facts."
+            for part in changed untouched; do
+              echo
+              if [ "$part" = changed ]; then
+                echo '### In files this pull request changes'
+              else
+                echo "### In files this pull request does not change (Sonar counts them as new while \`main\` has no analysis of them)"
+              fi
+              rows=$(jq -r --rawfile changed changed.txt --arg part "$part" '
+                ($changed | split("\n")) as $c
+                | [.issues[]
+                    | {sev: .severity, rule: .rule, path: (.component | sub("^[^:]*:"; "")), line: (.line // 0), msg: (.message | gsub("\\|"; "/"))}
+                    | select(((.path as $p | $c | index($p)) != null) == ($part == "changed"))]
+                | sort_by(.sev, .path, .line)
+                | .[:100][]
+                | "| \(.sev) | \(.rule) | \(.path):\(.line) | \(.msg) |"' issues.json)
+              if [ -z "$rows" ]; then
+                echo 'None.'
+              else
+                echo '| Severity | Rule | Location | Message |'
+                echo '| --- | --- | --- | --- |'
+                echo "$rows"
+              fi
+            done
+            echo
+            echo "[Full analysis on SonarQube Cloud](https://sonarcloud.io/dashboard?id=$KEY&pullRequest=$PR)"
+          } > record.md
+          cat record.md >> "$GITHUB_STEP_SUMMARY"
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.body | contains("<!-- sonar-issue-record -->"))][0].id // empty')
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@record.md --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@record.md --jq .html_url
+          fi
