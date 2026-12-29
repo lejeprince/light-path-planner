@@ -10,7 +10,7 @@ permissions: {}
 
 jobs:
   kick:
-    if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'claude/')
+    if: startsWith(github.event.workflow_run.head_branch, 'claude/')
     runs-on: ubuntu-latest
     environment: relay
     timeout-minutes: 5
@@ -33,14 +33,14 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
-          [[ "$BRANCH" =~ ^claude/[A-Za-z0-9._/-]+$ && "$BRANCH" != *..* ]] || { echo "unexpected branch name"; exit 1; }
+          [[ "$BRANCH" == claude/* && "$BRANCH" != *..* && "$BRANCH" != *[[:space:][:cntrl:]]* ]] || { echo "unexpected branch name"; exit 1; }
           owner=${REPO%%/*}
-          num=$(gh api "repos/$REPO/pulls?state=open&head=$owner:$BRANCH" \
+          num=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$owner:$BRANCH" \
                   --jq "[.[] | select(.head.repo.full_name == \"$REPO\" and .user.login == \"github-actions[bot]\")][0].number // empty")
           [ -n "$num" ] || { echo "no bot-opened PR for $BRANCH"; exit 0; }
           body=$(gh api "repos/$REPO/pulls/$num" --jq '.body // ""')
           case "$body" in
-            *'<!-- checks-started -->'*) echo "checks already started for #$num"; exit 0 ;;
+            *'<!-- checks-started -->') echo "checks already started for #$num"; exit 0 ;;
             *) ;;
           esac
           gh api -X PATCH "repos/$REPO/pulls/$num" -f body="$body"$'\n\n<!-- checks-started -->' --jq .number
