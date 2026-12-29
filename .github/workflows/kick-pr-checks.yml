@@ -41,5 +41,6 @@ jobs:
           body=$(gh api "repos/$REPO/pulls/$num" --jq '.body // ""')
           case "$body" in
             *'<!-- checks-started -->'*) echo "checks already started for #$num"; exit 0 ;;
+            *) ;;
           esac
           gh api -X PATCH "repos/$REPO/pulls/$num" -f body="$body"$'\n\n<!-- checks-started -->' --jq .number
