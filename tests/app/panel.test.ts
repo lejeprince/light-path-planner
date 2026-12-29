@@ -1,5 +1,18 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, boot, importPlan, installHost, key, q, sleep, tapAt } from './boot.ts';
+import {
+  all,
+  askForRuns,
+  boot,
+  importPlan,
+  installHost,
+  key,
+  q,
+  said,
+  settle,
+  sleep,
+  tapAt,
+  until,
+} from './boot.ts';
 
 let host: ReturnType<typeof installHost>;
 
@@ -95,12 +108,11 @@ describe('LPP-T-APP-PNL plan panel', () => {
 
   test('LPP-T-APP-PNL-005 suggest runs asks the sampler once and adds the valid run only', async () => {
     const before = all('[data-run]').length;
-    q('[data-tab="plan"]').click();
-    await sleep(30);
-    q('#aiBtn').click();
-    await sleep(600);
-    expect(host.prompts).toHaveLength(1);
+    await askForRuns();
+    await until(() => all('[data-run]')).toHaveLength(before + 1);
+    await settle();
     expect(all('[data-run]')).toHaveLength(before + 1);
+    expect(host.prompts).toHaveLength(1);
   });
 
   test('LPP-T-APP-PNL-006 the scale and controller buttons arm their tools', () => {
@@ -157,24 +169,24 @@ describe('LPP-T-APP-PWR power, WLED and gear panels', () => {
     await check('#nullPx', false);
     await setField('#pName', 'My house');
     expect(q<HTMLInputElement>('#pName').value).toBe('My house');
-  });
+  }, 30_000);
 });
 
 describe('LPP-T-APP-EXP export and delete', () => {
   test('LPP-T-APP-EXP-001 saving the plan image and exporting the project go to the host downloads', async () => {
     await tab('gear');
     q('#expPng').click();
-    await sleep(300);
+    await until(() => host.saved.some((f) => f.filename.endsWith('.png'))).toBe(true);
     q('#expJson').click();
-    await sleep(400);
-    expect(host.saved.some((f) => f.filename.endsWith('.png'))).toBe(true);
-    const json = host.saved.find((f) => f.filename.endsWith('.lightplan.json'));
-    expect(json).toBeDefined();
+    const savedPlan = () => host.saved.find((f) => f.filename.endsWith('.lightplan.json'));
+    await until(savedPlan).toBeDefined();
+    const json = savedPlan();
     const parsed = JSON.parse((await json?.data.text()) ?? '{}') as { name?: string };
     expect(parsed.name).toBe('My house');
   });
 
   test('LPP-T-APP-EXP-002 importing the exported file creates a new project', async () => {
+    const before = q<HTMLSelectElement>('#projSel').options.length;
     const json = host.saved.find((f) => f.filename.endsWith('.lightplan.json'));
     const file = new File([(await json?.data.text()) ?? ''], 'plan.json', {
       type: 'application/json',
@@ -184,18 +196,19 @@ describe('LPP-T-APP-EXP export and delete', () => {
     dt.items.add(file);
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(500);
-    expect(q('#panel')).toBeTruthy();
+    await until(said).toBe('Project imported');
+    await until(() => q<HTMLSelectElement>('#projSel').options.length).toBe(before + 1);
   });
 
   test('LPP-T-APP-EXP-003 a file that is not a plan is rejected without changing the project', async () => {
+    const before = q('#projSel').textContent;
     const input = q<HTMLInputElement>('#impIn');
     const dt = new DataTransfer();
     dt.items.add(new File(['not json'], 'bad.json', { type: 'application/json' }));
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(200);
-    expect(q('#pName, #panel')).toBeTruthy();
+    await until(said).toContain('Import failed');
+    expect(q('#projSel').textContent).toBe(before);
   });
 
   test('LPP-T-APP-EXP-004 deleting the project needs a second click', async () => {
@@ -203,8 +216,7 @@ describe('LPP-T-APP-EXP export and delete', () => {
     q('#delProj').click();
     await sleep(30);
     q('#delProj').click();
-    await sleep(300);
-    expect(q('#panel')).toBeTruthy();
+    await until(said).toBe('Project deleted');
     await tapAt(50, 50);
   });
 });
