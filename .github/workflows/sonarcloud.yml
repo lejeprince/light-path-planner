@@ -35,6 +35,10 @@ jobs:
       - uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
         id: auth
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      # The scanner's git library cannot read this repository's SHA-256 index: scans of main crash with
+      # "I/O error while indexing ignored files". .git is no longer needed at this point.
+      - name: Drop git metadata before the scan
+        run: rm -rf .git
       - name: SonarQube Scan
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
