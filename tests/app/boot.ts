@@ -8,6 +8,16 @@ const openDb = indexedDB.open.bind(indexedDB);
 const suffix = '-' + crypto.randomUUID();
 indexedDB.open = (name, version) => openDb(name + suffix, version);
 
+/** Check until the result is there. A fixed wait is too short whenever the machine is slow. */
+export const until = <T>(read: () => T): ReturnType<typeof expect.poll<T>> =>
+  expect.poll(read, { timeout: 8000 });
+
+/** Time for a repeated or undone action to show. Too short only misses a bug; it never fails a good page. */
+export const settle = (): Promise<void> => sleep(500);
+
+/** The last message. Read here, not in #status, where a late autosave can write over it. */
+export const said = (): string | null => q('#live').textContent;
+
 export interface FakeHost {
   saved: { filename: string; data: Blob }[];
   prompts: string[];
@@ -107,6 +117,16 @@ export async function tapAt(x: number, y: number): Promise<void> {
   await sleep(20);
 }
 
+/** Press the suggest button. The panel offers it only when rendered after the photo has loaded. */
+export async function askForRuns(): Promise<void> {
+  await until(() => {
+    q('[data-tab="plan"]').click();
+    return document.querySelector('#aiBtn') !== null;
+  }).toBe(true);
+  q('#live').textContent = '';
+  q('#aiBtn').click();
+}
+
 /** Load a plan through the page's own import button. */
 export async function importPlan(plan: unknown): Promise<void> {
   q('[data-tab="gear"]').click();
@@ -114,7 +134,7 @@ export async function importPlan(plan: unknown): Promise<void> {
   const dt = new DataTransfer();
   dt.items.add(new File([JSON.stringify(plan)], 'plan.json', { type: 'application/json' }));
   input.files = dt.files;
-  q('#status').textContent = '';
+  q('#live').textContent = '';
   input.dispatchEvent(new Event('change', { bubbles: true }));
-  await expect.poll(() => q('#status').textContent).toBe('Project imported');
+  await until(said).toBe('Project imported');
 }
