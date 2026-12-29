@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, boot, installHost, q, sleep } from './boot.ts';
+import { all, askForRuns, boot, installHost, said, until } from './boot.ts';
 
 const reply = {
   runs: [
@@ -39,16 +39,12 @@ describe('LPP-T-APP-SUG suggested runs', () => {
   test('LPP-T-APP-SUG-001 a JSON object inside prose adds exactly the runs that have two or more points', async () => {
     const before = all('[data-run]').length;
     const namesBefore = fieldValues('name');
-    // The photo loads after the first render, so render the panel again to offer the button.
-    q('[data-tab="plan"]').click();
-    await sleep(30);
-    q('#aiBtn').click();
-    await sleep(900);
-    expect(q('#status').textContent).toContain('Added');
+    await askForRuns();
+    await until(said).toContain('Added');
     expect(all('[data-run]')).toHaveLength(before + 2);
     const added = fieldValues('name').filter((n) => !namesBefore.includes(n));
     expect(added.sort()).toEqual(['Odd kind', 'Ridge']);
-    expect(q('#status').textContent).toContain('Added 2 suggested runs');
+    expect(said()).toContain('Added 2 suggested runs');
   });
 
   test('LPP-T-APP-SUG-002 an unknown kind becomes "other" and a known kind is kept', () => {
@@ -64,30 +60,23 @@ describe('LPP-T-APP-SUG suggested runs', () => {
   test('LPP-T-APP-SUG-003 a stray closing brace after the JSON makes the suggestion fail visibly and adds nothing', async () => {
     host.reply = 'Here you go: ' + JSON.stringify(reply) + ' hope that helps }';
     const before = all('[data-run]').length;
-    q('[data-tab="plan"]').click();
-    await sleep(30);
-    q('#aiBtn').click();
-    await sleep(900);
-    expect(q('#status').textContent).toContain('Suggestion failed');
+    await askForRuns();
+    await until(said).toContain('Suggestion failed');
     expect(all('[data-run]')).toHaveLength(before);
   });
 
   test('LPP-T-APP-SUG-004 text with no JSON object reports that no edges were found', async () => {
     host.reply = 'I could not see any edges.';
-    q('[data-tab="plan"]').click();
-    await sleep(30);
-    q('#aiBtn').click();
-    await sleep(900);
-    expect(q('#status').textContent).toContain('did not find edges');
+    await askForRuns();
+    await until(said).toContain('did not find edges');
   });
 
   test('LPP-T-APP-SUG-005 a refused or rate-limited request says so, and a refusal hides the button', async () => {
     const ask = async (error: unknown): Promise<string | null> => {
       host.error = error;
-      q('[data-tab="plan"]').click();
-      q('#aiBtn').click();
-      await sleep(300);
-      return q('#status').textContent;
+      await askForRuns();
+      await until(said).not.toBe('');
+      return said();
     };
     const asked = host.prompts.length;
     expect(await ask({ code: 'rate_limited' })).toBe(

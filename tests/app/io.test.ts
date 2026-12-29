@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, boot, installHost, key, q, sleep } from './boot.ts';
+import { all, askForRuns, boot, installHost, key, q, said, sleep, until } from './boot.ts';
 
 let host: ReturnType<typeof installHost>;
 
@@ -50,32 +50,30 @@ describe('LPP-T-APP-SAV persistence', () => {
     name.value = 'Saved plan';
     name.dispatchEvent(new Event('change', { bubbles: true }));
     expect(status()).toBe('Saving…');
-    await sleep(1400);
-    const rows = (await readStore('projects')) as { name: string; views: { runs: unknown[] }[] }[];
-    const mine = rows.find((p) => p.name === 'Saved plan');
-    expect(mine).toBeDefined();
+    const saved = async () =>
+      ((await readStore('projects')) as { name: string; views: { runs: unknown[] }[] }[]).find(
+        (p) => p.name === 'Saved plan',
+      );
+    await until(saved).toBeDefined();
+    const mine = await saved();
     expect(mine?.views[0].runs.length).toBeGreaterThan(0);
-    expect(status()).not.toBe('Saving…');
+    await until(status).not.toBe('Saving…');
   });
 });
 
 describe('LPP-T-APP-SUG suggestions from a text reply', () => {
   test('LPP-T-APP-SUG-006 a reply that is not JSON falls back to text and reports no edges', async () => {
-    q('[data-tab="plan"]').click();
-    await sleep(30);
-    document.querySelector<HTMLButtonElement>('#aiBtn')?.click();
-    await sleep(700);
+    await askForRuns();
+    await until(said).toContain('did not find edges');
     expect(host.prompts.length).toBeGreaterThan(0);
-    expect(status()).toContain('did not find edges');
   });
 });
 
 describe('LPP-T-APP-PHO adding photos and managing projects', () => {
   test('LPP-T-APP-PHO-001 adding a photo to the sample starts a fresh real project with that photo', async () => {
     give('#fileIn', await pngFile('front.png'));
-    await sleep(700);
+    await until(() => q('#sampleNote').hidden).toBe(true);
     expect(all('#views button')).toHaveLength(1);
-    expect(q('#sampleNote').hidden).toBe(true);
     expect(all('[data-run]')).toHaveLength(0);
   });
 
@@ -84,8 +82,7 @@ describe('LPP-T-APP-PHO adding photos and managing projects', () => {
     await sleep(200);
     expect(all('#views button')).toHaveLength(1);
     give('#camIn', await pngFile('left.png'));
-    await sleep(700);
-    expect(all('#views button')).toHaveLength(2);
+    await until(() => all('#views button')).toHaveLength(2);
   });
 
   test('LPP-T-APP-PHO-003 the photo tabs switch the current photo', async () => {
@@ -104,15 +101,13 @@ describe('LPP-T-APP-PHO adding photos and managing projects', () => {
     q('#stage').dispatchEvent(
       new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }),
     );
-    await sleep(700);
-    expect(all('#views button')).toHaveLength(3);
+    await until(() => all('#views button')).toHaveLength(3);
   });
 
   test('LPP-T-APP-PHO-005 a new project can be created and switched back from the list', async () => {
     q('#newProj').click();
-    await sleep(500);
+    await until(() => q<HTMLSelectElement>('#projSel').options.length).toBeGreaterThanOrEqual(2);
     const options = [...q<HTMLSelectElement>('#projSel').options];
-    expect(options.length).toBeGreaterThanOrEqual(2);
     const other = options.find((o) => o.value !== q<HTMLSelectElement>('#projSel').value);
     const sel = q<HTMLSelectElement>('#projSel');
     sel.value = other?.value ?? sel.value;
@@ -129,8 +124,7 @@ describe('LPP-T-APP-PHO adding photos and managing projects', () => {
     q('#delProj').click();
     await sleep(30);
     q('#delProj').click();
-    await sleep(900);
+    await until(said).toBe('Project deleted');
     expect((await readStore('projects')).length).toBeLessThan(before);
-    expect(status()).toBe('Project deleted');
   });
 });

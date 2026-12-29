@@ -1,5 +1,16 @@
 import { beforeAll, describe, expect, test } from 'vitest';
-import { all, boot, importPlan, installHost, key, q, sleep, tapAt } from './boot.ts';
+import {
+  all,
+  askForRuns,
+  boot,
+  importPlan,
+  installHost,
+  key,
+  q,
+  sleep,
+  tapAt,
+  until,
+} from './boot.ts';
 
 let host: ReturnType<typeof installHost>;
 
@@ -95,12 +106,9 @@ describe('LPP-T-APP-PNL plan panel', () => {
 
   test('LPP-T-APP-PNL-005 suggest runs asks the sampler once and adds the valid run only', async () => {
     const before = all('[data-run]').length;
-    q('[data-tab="plan"]').click();
-    await sleep(30);
-    q('#aiBtn').click();
-    await sleep(600);
+    await askForRuns();
+    await until(() => all('[data-run]')).toHaveLength(before + 1);
     expect(host.prompts).toHaveLength(1);
-    expect(all('[data-run]')).toHaveLength(before + 1);
   });
 
   test('LPP-T-APP-PNL-006 the scale and controller buttons arm their tools', () => {
@@ -164,12 +172,11 @@ describe('LPP-T-APP-EXP export and delete', () => {
   test('LPP-T-APP-EXP-001 saving the plan image and exporting the project go to the host downloads', async () => {
     await tab('gear');
     q('#expPng').click();
-    await sleep(300);
+    await until(() => host.saved.some((f) => f.filename.endsWith('.png'))).toBe(true);
     q('#expJson').click();
-    await sleep(400);
-    expect(host.saved.some((f) => f.filename.endsWith('.png'))).toBe(true);
-    const json = host.saved.find((f) => f.filename.endsWith('.lightplan.json'));
-    expect(json).toBeDefined();
+    const savedPlan = () => host.saved.find((f) => f.filename.endsWith('.lightplan.json'));
+    await until(savedPlan).toBeDefined();
+    const json = savedPlan();
     const parsed = JSON.parse((await json?.data.text()) ?? '{}') as { name?: string };
     expect(parsed.name).toBe('My house');
   });
