@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest';
-import { boot, installHost, q, sleep } from './boot.ts';
+import { boot, installHost, q, said, sleep, until } from './boot.ts';
 
 const plan = (id: string, name: string, updated: number) => ({
   v: 1,
@@ -67,7 +67,7 @@ beforeAll(async () => {
 describe('LPP-T-APP-ACC projects in the Claude account', () => {
   test('LPP-T-APP-ACC-001 the newest account project replaces the untouched sample, and a damaged one is skipped', async () => {
     const list = q<HTMLSelectElement>('#projSel');
-    await expect.poll(() => list.selectedOptions[0]?.text).toBe('Newest plan');
+    await until(() => list.selectedOptions[0]?.text).toBe('Newest plan');
     expect([...list.options].map((o) => o.text)).toEqual(['Newest plan', 'Older plan']);
   });
 
@@ -111,8 +111,9 @@ describe('LPP-T-APP-ACC projects in the Claude account', () => {
   test('LPP-T-APP-ACC-005 deleting a project also deletes the account copy', async () => {
     q('#delProj').click();
     q('#delProj').click();
-    await expect.poll(status).toBe('Project deleted');
+    await until(said).toBe('Project deleted');
     expect(account.deleted).toEqual(['data/users/u1/newest']);
-    expect(q<HTMLSelectElement>('#projSel').selectedOptions[0]?.text).toBe('Older plan');
+    // The list is refreshed after the message.
+    await until(() => q<HTMLSelectElement>('#projSel').selectedOptions[0]?.text).toBe('Older plan');
   });
 });

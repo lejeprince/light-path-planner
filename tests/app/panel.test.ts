@@ -7,6 +7,7 @@ import {
   installHost,
   key,
   q,
+  said,
   settle,
   sleep,
   tapAt,
@@ -168,7 +169,7 @@ describe('LPP-T-APP-PWR power, WLED and gear panels', () => {
     await check('#nullPx', false);
     await setField('#pName', 'My house');
     expect(q<HTMLInputElement>('#pName').value).toBe('My house');
-  });
+  }, 30_000);
 });
 
 describe('LPP-T-APP-EXP export and delete', () => {
@@ -185,6 +186,7 @@ describe('LPP-T-APP-EXP export and delete', () => {
   });
 
   test('LPP-T-APP-EXP-002 importing the exported file creates a new project', async () => {
+    const before = q<HTMLSelectElement>('#projSel').options.length;
     const json = host.saved.find((f) => f.filename.endsWith('.lightplan.json'));
     const file = new File([(await json?.data.text()) ?? ''], 'plan.json', {
       type: 'application/json',
@@ -194,18 +196,19 @@ describe('LPP-T-APP-EXP export and delete', () => {
     dt.items.add(file);
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(500);
-    expect(q('#panel')).toBeTruthy();
+    await until(said).toBe('Project imported');
+    await until(() => q<HTMLSelectElement>('#projSel').options.length).toBe(before + 1);
   });
 
   test('LPP-T-APP-EXP-003 a file that is not a plan is rejected without changing the project', async () => {
+    const before = q('#projSel').textContent;
     const input = q<HTMLInputElement>('#impIn');
     const dt = new DataTransfer();
     dt.items.add(new File(['not json'], 'bad.json', { type: 'application/json' }));
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    await sleep(200);
-    expect(q('#pName, #panel')).toBeTruthy();
+    await until(said).toContain('Import failed');
+    expect(q('#projSel').textContent).toBe(before);
   });
 
   test('LPP-T-APP-EXP-004 deleting the project needs a second click', async () => {
@@ -213,8 +216,7 @@ describe('LPP-T-APP-EXP export and delete', () => {
     q('#delProj').click();
     await sleep(30);
     q('#delProj').click();
-    await sleep(300);
-    expect(q('#panel')).toBeTruthy();
+    await until(said).toBe('Project deleted');
     await tapAt(50, 50);
   });
 });
