@@ -54,4 +54,10 @@ describe('ledMemory against WLED 16.0.1 boundaries', () => {
     const m = ledMemory(outputs([]), rgb, BOARDS.esp32);
     expect(m).toMatchObject({ uiKB: 0, bootKB: 0, dmaKB: 0, fail: -1, overUI: false, i2sOuts: 0 });
   });
+
+  it('LPP-T-MEM-009 on an S2 the shared buffer grows eightfold once two outputs use I2S', () => {
+    const dma = (n: number) =>
+      ledMemory(outputs(Array.from({ length: n }, () => 200)), rgb, BOARDS.s2).dmaKB * 1024;
+    expect([dma(4), dma(5), dma(6)]).toEqual([0, 1800, 14400]);
+  });
 });

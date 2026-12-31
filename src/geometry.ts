@@ -13,8 +13,11 @@ export const pxPerFt = (v: View): number | null =>
   v.cal && v.cal.ft > 0 && dist(v.cal.a, v.cal.b) > 0 ? dist(v.cal.a, v.cal.b) / v.cal.ft : null;
 
 /** LEDs per foot for the density setting. */
-export const lpf = (s: Pick<Settings, 'unit' | 'dens'>): number =>
-  s.unit === 'per_m' ? s.dens / 3.28084 : s.unit === 'per_ft' ? s.dens : 12 / Math.max(0.1, s.dens);
+export const lpf = (s: Pick<Settings, 'unit' | 'dens'>): number => {
+  if (s.unit === 'per_m') return s.dens / 3.28084;
+  if (s.unit === 'per_ft') return s.dens;
+  return 12 / Math.max(0.1, s.dens);
+};
 
 /** The point `d` units along a polyline (the last point when `d` is past the end). */
 export function pointAt(pts: Pt[], d: number): Pt {
