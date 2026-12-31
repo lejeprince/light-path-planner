@@ -45,6 +45,7 @@ jobs:
           args: >
             -Dsonar.organization=th3wheel
             -Dsonar.projectKey=th3Wheel_light-path-planner
+            -Dsonar.scm.disabled=true
 
       - name: Record the issues Sonar found
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
