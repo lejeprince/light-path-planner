@@ -1,5 +1,5 @@
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { oriented } from '../../src/geometry.ts';
 import { optimize } from '../../src/optimize.ts';
 import type { Pt, Run } from '../../src/types.ts';
@@ -51,6 +51,14 @@ const scattered = (seed: number): Run[] =>
   );
 
 describe('optimize', () => {
+  // optimize() stops improving after 400 ms. With the clock stopped, a slow machine cannot change the result.
+  beforeEach(() => {
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('LPP-T-OPT-001 orders and flips runs along a line (hand-worked: total jumper 10)', () => {
     const v = view('v', [seg('B', [30, 0], [20, 0]), seg('A', [0, 0], [10, 0])], { start: [0, 0] });
     optimize(v);
@@ -110,7 +118,7 @@ describe('optimize', () => {
   });
 
   it('LPP-T-OPT-006 above 12 runs no single flip or reversed stretch would shorten the route', () => {
-    for (let seed = 1; seed <= 5; seed++) {
+    for (let seed = 1; seed <= 11; seed++) {
       const v = view('v', scattered(seed), { start: [0, 0] });
       optimize(v);
       const best = cost(v.runs, [0, 0]);
@@ -127,7 +135,7 @@ describe('optimize', () => {
   });
 
   it('LPP-T-OPT-007 above 12 runs moving any one run elsewhere would not shorten the route', () => {
-    for (let seed = 1; seed <= 5; seed++) {
+    for (let seed = 1; seed <= 11; seed++) {
       const v = view('v', scattered(seed), { start: [0, 0] });
       optimize(v);
       const best = cost(v.runs, [0, 0]);
