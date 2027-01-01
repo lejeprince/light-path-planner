@@ -8,7 +8,7 @@ const flip = (t: number): number => t ^ 1;
 /** Unlit cable lengths for one photo's runs. */
 interface Legs {
   count: number;
-  /** Where the route starts when no controller is marked: the first run's first point. */
+  /** Where the route starts: the controller, or the first run's first point when none is marked. */
   start: Pt;
   entry: (t: number) => Pt;
   exit: (t: number) => Pt;
